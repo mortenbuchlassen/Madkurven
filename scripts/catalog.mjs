@@ -19,6 +19,10 @@ for (const page of pages) {
     if (data[record.is_available_in_all_stores] !== true || data[record.is_weight_item] || data[record.is_self_scale_item]) continue;
     const name = data[record.name];
     const description = data[record.underline] || '';
+    const labels = (data[record.labels] || []).map(index => data[data[index]?.name]).filter(Boolean);
+    const designation = [name, description, ...labels].join(' ');
+    const organic = /(?:^|[^\p{L}])(?:øko(?=\W|$)|økologi(?:sk|ske)?)(?=$|[^\p{L}])/iu.test(designation);
+    const freeRange = /(?:^|[^\p{L}])friland(?:s(?:gris|kylling|okse|kød|æg))?(?=$|[^\p{L}])/iu.test(designation);
     const size = description.match(/^(\d+(?:[,.]\d+)?)\s*(kg\.?|gr?\.?|liter|ltr\.?|l\.?|ml\.?|stk\.?|cl\.?|dl\.?)(?=\s|\/|$)/i);
     if (!size) continue;
     const amount = Number(size[1].replace(',', '.'));
@@ -36,7 +40,7 @@ for (const page of pages) {
     }).filter(price => Number.isFinite(price.amount) && price.from && price.through);
     if (prices.some(price => price.advertised)) {
       const id = data[record.id];
-      products.set(id, { id, name, grams, milliliters, pieces, prices });
+      products.set(id, { id, name, organic, freeRange, grams, milliliters, pieces, prices });
     }
   }
 }

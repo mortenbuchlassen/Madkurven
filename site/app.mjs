@@ -1,4 +1,5 @@
-import { route, days, products, meals, pairs, staples, dateKey, monday, generate, planTotals, formatAmount } from './meals.mjs';
+import { route, days, products, meals, pairs, staples, dateKey, monday, generate, planTotals, formatAmount, itemName, matchesProduct } from './meals.mjs';
+import { units, suggest, categoryFor, amountDefault } from './groceries.mjs';
 
 const $ = selector => document.querySelector(selector);
 const syncUrl = (window.MADKURVEN_SYNC_URL || '').replace(/\/$/, '');
@@ -175,18 +176,25 @@ function renderMeal(plan, meal, slot, totals) {
     const labels = [];
     if (plan.pantry.includes(key)) labels.push('Hjemme');
     if (state.items.some(item => item.id === ingredientId(plan, slot, key))) labels.push('På sedlen');
-    if (price?.advertised) labels.push('Tilbud · ' + currency.format(price.price) + ' pr. pakke');
+    if (price?.advertised) {
+      labels.push('Tilbud · ' + currency.format(price.price) + ' pr. pakke');
+      if (price.organic) labels.push('Økologisk');
+      if (price.freeRange) labels.push('Friland');
+    }
     const checked = ingredientSelection.get(ingredientId(plan, slot, key));
     return '<li><label><input type="checkbox" data-ingredient="' + key + '"' + (checked ? ' checked' : '') +
-      '><span>' + escape(products[key].name) + ' · ' + escape(formatAmount(key, amount)) + '</span><small>' + escape(labels.join(' · ')) + '</small></label></li>';
+      '><span>' + escape(itemName(key)) + ' · ' + escape(formatAmount(key, amount)) + '</span><small>' + escape(labels.join(' · ')) + '</small></label></li>';
   }).join('');
   const steps = [...meal.steps];
   if (reuses) {
     if (meal.id === 'frittata') steps[0] = 'Skær de gemte kartofler i tern. Pisk æggene med salt.';
-    else steps[0] = reuses.use;
+    else steps[reuses.replaceStep ?? 0] = reuses.use;
   }
   if (reserves?.key === 'mince') steps[0] += ' Brun kødet til begge retter nu.';
-  if (reserves?.key === 'chicken') steps[1] += ' Tilbered også kyllingen til i morgen. Brug en ekstra plade ved behov.';
+  if (reserves?.key === 'chicken') steps[1] += ' Tilbered også kyllingen til i morgen.';
+  if (reserves && !['mince', 'chicken'].includes(reserves.key)) {
+    steps[0] = 'Brug hele den angivne mængde af ' + products[reserves.key].name.toLowerCase() + ' til de to retter. ' + steps[0];
+  }
   return '<details class="meal" data-slot="' + slot + '"' + (expanded.has(slot) ? ' open' : '') +
     '><summary><span class="meal-day">' + days[slot] + '</span><strong>' + escape(meal.name) + '</strong>' +
     (meal.veg ? '<span class="tag">Vegetarisk</span>' : '') + (reuses ? '<span class="tag">Bruger rester</span>' : '') +
@@ -212,7 +220,7 @@ function renderPlan() {
   const total = quotes.reduce((sum, price) => sum + price.total, 0);
   const hasOffers = available.some(item => item.prices.some(price => price.advertised && price.from <= plan.date && price.through >= plan.date));
   const estimated = quotes.filter(price => price.estimate).length;
-  const lines = Object.entries(totals).map(([key, quote]) => '<li>' + escape(quote.estimate ? products[key].name : quote.name) + ' · ' +
+  const lines = Object.entries(totals).map(([key, quote]) => '<li>' + escape(quote.estimate ? itemName(key) : quote.name) + ' · ' +
     quote.count + ' × ' + escape(formatAmount(key, quote.pack)) + ' · ' + currency.format(quote.total) +
     (quote.estimate ? ' (skøn)' : quote.advertised ? ' (tilbud' + (quote.extraCount ? ', ' + quote.extraCount + ' til normalpris' : '') + ')' : ' (normalpris)') + '</li>').join('');
   $('#plan-result').innerHTML = '<article class="week"><div class="week-head"><div><h2>' + escape(weekLabel(plan.date)) +
@@ -319,7 +327,7 @@ function addIngredients(slot, details) {
   if (!plan) return;
   const amounts = ingredientsFor(plan, slot);
   const added = keys.map(key => ({
-    id: ingredientId(plan, slot, key), name: products[key].name, amount: formatAmount(key, amounts[key]),
+    id: ingredientId(plan, slot, key), name: itemName(key), amount: formatAmount(key, amounts[key]),
     section: products[key].section, meal: mealById[plan.ids[slot]].name, bought: false,
   }));
   keys.forEach(key => ingredientSelection.delete(ingredientId(plan, slot, key)));
@@ -364,14 +372,119 @@ async function share() {
   });
 }
 
+const nameField = $('#item-name');
+const unitField = $('#item-unit');
+const amountField = $('#item-amount');
+const sectionField = $('#item-section');
+const suggestionsList = $('#item-suggestions');
+let suggestions = [];
+let focusedSuggestion = -1;
+let quantityTouched = false;
+
+unitField.innerHTML = Object.keys(units).map(unit => '<option>' + escape(unit) + '</option>').join('');
+
+function closeSuggestions() {
+  suggestionsList.hidden = true;
+  focusedSuggestion = -1;
+  nameField.setAttribute('aria-expanded', 'false');
+  nameField.removeAttribute('aria-activedescendant');
+}
+
+function renderSuggestions() {
+  suggestionsList.innerHTML = suggestions.map((product, index) => '<li role="option" id="suggestion-' + index +
+    '" data-suggestion="' + index + '" aria-selected="' + (index === focusedSuggestion) + '"><strong>' + escape(product.name) +
+    '</strong><small>' + escape(product.section) + '</small></li>').join('');
+  suggestionsList.hidden = suggestions.length === 0;
+  nameField.setAttribute('aria-expanded', String(suggestions.length > 0));
+  if (focusedSuggestion >= 0) {
+    nameField.setAttribute('aria-activedescendant', 'suggestion-' + focusedSuggestion);
+    $('#suggestion-' + focusedSuggestion).scrollIntoView({ block: 'nearest' });
+  } else {
+    nameField.removeAttribute('aria-activedescendant');
+  }
+}
+
+function updateItemDefaults(product) {
+  sectionField.value = product?.section || 'Øvrigt';
+  if (!quantityTouched && product?.unit) {
+    unitField.value = product.unit;
+    amountField.value = amountDefault(product.unit);
+  }
+}
+
+function selectSuggestion(index) {
+  const product = suggestions[index];
+  if (!product) return;
+  nameField.value = product.name;
+  updateItemDefaults(product);
+  closeSuggestions();
+}
+
+nameField.addEventListener('input', () => {
+  focusedSuggestion = -1;
+  suggestions = suggest(nameField.value, state.items);
+  updateItemDefaults(categoryFor(nameField.value, suggestions));
+  renderSuggestions();
+});
+nameField.addEventListener('focus', () => {
+  suggestions = suggest(nameField.value, state.items);
+  renderSuggestions();
+});
+nameField.addEventListener('blur', closeSuggestions);
+nameField.addEventListener('keydown', event => {
+  if (event.key === 'Escape') {
+    closeSuggestions();
+    return;
+  }
+  if (suggestions.length && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
+    event.preventDefault();
+    const direction = event.key === 'ArrowDown' ? 1 : -1;
+    const start = focusedSuggestion < 0 && direction < 0 ? 0 : focusedSuggestion;
+    focusedSuggestion = (start + direction + suggestions.length) % suggestions.length;
+    renderSuggestions();
+  }
+  if (event.key === 'Enter' && !suggestionsList.hidden && focusedSuggestion >= 0) {
+    event.preventDefault();
+    selectSuggestion(focusedSuggestion);
+  }
+});
+suggestionsList.addEventListener('pointerdown', event => event.preventDefault());
+suggestionsList.addEventListener('click', event => {
+  const row = event.target.closest('[data-suggestion]');
+  if (row) selectSuggestion(Number(row.dataset.suggestion));
+});
+amountField.addEventListener('input', () => { quantityTouched = true; });
+unitField.addEventListener('change', () => {
+  quantityTouched = true;
+  amountField.value = amountDefault(unitField.value);
+});
+$('.quantity').addEventListener('click', event => {
+  const step = event.target.closest('[data-step]');
+  if (!step) return;
+  quantityTouched = true;
+  const increment = units[unitField.value];
+  const current = Number(amountField.value) || 0;
+  const next = current + increment * Number(step.dataset.step);
+  amountField.value = Number(Math.min(9999, Math.max(Math.min(increment, current || increment), next)).toFixed(2));
+});
+
 $('#add-item').addEventListener('submit', event => {
   event.preventDefault();
   const data = Object.fromEntries(new FormData(event.target));
   const name = data.name.trim();
   if (!name) return;
-  const item = { ...data, id: crypto.randomUUID(), name, bought: false };
+  const quantity = new Intl.NumberFormat('da', { maximumFractionDigits: 2 }).format(Number(data.quantity));
+  const singular = { poser: 'pose', dåser: 'dåse', flasker: 'flaske' };
+  const unit = Number(data.quantity) === 1 ? singular[data.unit] || data.unit : data.unit;
+  const item = { id: crypto.randomUUID(), name, section: data.section, amount: quantity + ' ' + unit, bought: false };
   commit(current => ({ ...current, items: [...current.items, item] })).then(saved => {
-    if (saved) event.target.reset();
+    if (saved) {
+      event.target.reset();
+      sectionField.value = 'Øvrigt';
+      quantityTouched = false;
+      closeSuggestions();
+      nameField.focus();
+    }
   });
 });
 
@@ -390,16 +503,25 @@ $('#plan-maker').addEventListener('submit', event => {
   event.preventDefault();
   const data = new FormData(event.target);
   const date = monday(data.get('date'));
-  const plan = generate(date, data.getAll('pantry'), catalog, state.plans.slice(0, 2).flatMap(value => value.ids));
-  plan.offerSnapshot = catalog.filter(item =>
-    Object.values(products).some(product => product.match?.test(item.name)) &&
+  const id = crypto.randomUUID();
+  const previousActive = activePlan;
+  const pantry = data.getAll('pantry');
+  const offerSnapshot = catalog.filter(item =>
+    Object.values(products).some(product => matchesProduct(product, item)) &&
     item.prices.some(price => price.advertised && price.from <= date && price.through >= date));
-  activePlan = plan.id;
+  activePlan = id;
   expanded.clear();
   ingredientSelection.clear();
-  commit(current => ({ ...current, plans: [plan, ...current.plans] })).then(saved => {
+  commit(current => {
+    const previous = current.plans.slice(0, 4).flatMap(value => value.generatedIds || value.ids);
+    const plan = { ...generate(date, pantry, catalog, previous), id, offerSnapshot };
+    return { ...current, plans: [plan, ...current.plans] };
+  }).then(saved => {
     if (saved) {
       for (const input of $('#pantry').querySelectorAll('input')) input.checked = false;
+    } else {
+      activePlan = previousActive;
+      render();
     }
   });
 });
@@ -449,7 +571,7 @@ $('#share').addEventListener('click', share);
 $('#home').addEventListener('click', event => { event.preventDefault(); show('list'); });
 $('#plan-date').value = today;
 $('#pantry').innerHTML = staples.map(key => '<label><input type="checkbox" name="pantry" value="' + key + '"> ' +
-  escape(products[key].name) + '</label>').join('');
+  escape(itemName(key)) + '</label>').join('');
 
 async function start() {
   fetch('./offers.json', { cache: 'no-cache', signal: AbortSignal.timeout(6000) }).then(response => {

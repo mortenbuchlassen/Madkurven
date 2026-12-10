@@ -34,10 +34,19 @@
         <h1 id="list-title" tabindex="-1">Indkøbsseddel</h1>
         <p id="list-summary" class="subtitle"></p>
         <form class="add" id="add-item">
-          <label class="sr" for="item-name">Vare</label>
-          <input id="item-name" name="name" required maxlength="100" placeholder="Skriv en vare, fx mælk">
-          <label class="sr" for="item-amount">Mængde</label>
-          <input id="item-amount" name="amount" maxlength="40" placeholder="Mængde">
+          <div class="item-search">
+            <label class="sr" for="item-name">Vare</label>
+            <input id="item-name" name="name" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="item-suggestions" autocomplete="off" required maxlength="100" placeholder="Skriv en vare, fx mælk">
+            <ul id="item-suggestions" class="suggestions" role="listbox" aria-label="Vareforslag" hidden></ul>
+          </div>
+          <div class="quantity" role="group" aria-label="Mængde">
+            <button type="button" class="step" data-step="-1" aria-label="Mindsk mængde">−</button>
+            <label class="sr" for="item-amount">Mængde</label>
+            <input id="item-amount" name="quantity" type="number" inputmode="decimal" min="0.01" max="9999" step="any" value="1" required>
+            <button type="button" class="step" data-step="1" aria-label="Øg mængde">+</button>
+            <label class="sr" for="item-unit">Enhed</label>
+            <select id="item-unit" name="unit"></select>
+          </div>
           <label class="sr" for="item-section">Afdeling</label>
           <select id="item-section" name="section"></select>
           <button type="submit" class="primary">Tilføj vare</button>
@@ -51,6 +60,7 @@
         <form id="plan-maker" class="card plan-maker">
           <div class="date-row"><label for="plan-date">Vælg en dato i ugen</label><input id="plan-date" name="date" type="date" required></div>
           <fieldset><legend>Basisvarer, I har hjemme</legend><div class="chips" id="pantry"></div></fieldset>
+          <p class="note">To vegetariske dage. Kød vælges som både økologisk og friland.</p>
           <div class="actions"><button type="submit" class="primary" id="generate">Lav madplan</button></div>
         </form>
         <div id="plan-result"></div>

@@ -51,10 +51,30 @@ h3 { font-size: 1.1rem; letter-spacing: -.015em; }
 }
 .card { padding: 19px; }
 .add {
-  display: grid; grid-template-columns: minmax(130px,1.7fr) minmax(86px,.65fr) minmax(110px,1fr) auto;
+  display: grid; grid-template-columns: minmax(150px,1.5fr) minmax(200px,1fr) minmax(125px,.75fr) auto;
   gap: 8px; padding: 12px; margin-bottom: 20px;
 }
 input:not([type=checkbox]), select { width: 100%; padding: 8px 11px; background: #fff; border: 1px solid #c9cfc1; border-radius: 8px; min-width: 0; }
+
+.item-search { position: relative; min-width: 0; }
+.suggestions {
+  position: absolute; z-index: 3; top: calc(100% + 4px); inset-inline: 0;
+  min-width: min(250px, 100%); list-style: none; margin: 0; padding: 4px;
+  max-height: 265px; overflow: auto; background: var(--paper); border: 1px solid var(--line);
+  border-radius: 10px; box-shadow: 0 6px 22px #193a3226;
+}
+.suggestions li { display: grid; padding: 7px 10px; min-height: 44px; cursor: pointer; border-radius: 6px; }
+.suggestions li:hover, .suggestions li[aria-selected="true"] { background: var(--green-light); }
+.quantity { display: grid; grid-template-columns: 44px minmax(44px, 1fr) 44px minmax(68px, .7fr); gap: 4px; min-width: 0; }
+.quantity input { text-align: center; padding-inline: 3px; appearance: textfield; }
+.quantity input::-webkit-inner-spin-button { appearance: none; }
+.quantity .step { border: 1px solid #c9cfc1; background: var(--green-light); border-radius: 8px; font-size: 1.24rem; }
+.quantity select { padding-inline: 6px; }
+.plan-maker fieldset { margin-bottom: 12px; }
+@media (min-width: 801px) and (max-width: 1010px) {
+  .add { grid-template-columns: minmax(150px, 1fr) minmax(200px, 1fr); }
+}
+
 input[type=checkbox] { width: 20px; height: 20px; min-height: 20px; flex: 0 0 20px; accent-color: var(--ink); }
 .primary, .secondary, .quiet { border-radius: 8px; font-weight: 650; padding: 0 14px; }
 .primary { background: var(--ink); color: white; border: 1px solid var(--ink); }
@@ -111,6 +131,7 @@ dialog p { margin: 8px 0 15px; }
   nav { position: static; flex-direction: row; overflow-x: auto; }
   nav button { font-size: .9rem; padding: 0 10px; }
   nav button span { margin-right: 3px; }
+  .add { grid-template-columns: minmax(150px, 1fr) minmax(200px, 1fr); }
 }
 @media (max-width: 550px) {
   .top-inner { flex-wrap: wrap; padding: 12px 15px; gap: 5px 10px; }
@@ -119,7 +140,7 @@ dialog p { margin: 8px 0 15px; }
   .share { padding: 0 10px; font-size: .85rem; }
   .layout { padding-left: 14px; padding-right: 14px; }
   .add { grid-template-columns: minmax(0,1.4fr) minmax(0,1fr); }
-  .add select { grid-row: 2; }
+  .item-search, .quantity { grid-column: 1 / -1; }
   .week, .card { padding: 14px; }
   .meal-day { width: auto; }
 }

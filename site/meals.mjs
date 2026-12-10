@@ -22,16 +22,36 @@ export const products = {
   paprika: item('Mild paprika', route[2], 'g', 35, 13),
   curry: item('Mild karry', route[2], 'g', 35, 14),
   flour: item('Hvedemel', route[2], 'g', 1000, 11),
-  chicken: item('Kyllingebryst', route[3], 'g', 450, 42, /^(?:fersk(?:e)? )?kyllingebryst(?:filet(?:er)?)?$/i),
-  mince: item('Hakket oksekød', route[3], 'g', 400, 44, /^hakket oksekød$/i),
-  pork: item('Hakket grisekød', route[3], 'g', 500, 31, /^(?:hakket|hk\.) (?:grise|svine)kød(?: [0-9–-]+%)?$/i),
+  chicken: item('Kyllingebryst', route[3], 'g', 450, 79, /^(?:fersk(?:e)? )?kyllingebryst(?:filet(?:er)?)?$/i),
+  mince: item('Hakket oksekød', route[3], 'g', 400, 65, /^(?:hakket|hk\.) oksekød(?: [0-9–-]+%)?$/i),
+  pork: item('Hakket grisekød', route[3], 'g', 500, 52, /^(?:hakket|hk\.) (?:grise|svine)kød(?: [0-9–-]+%)?$/i),
   salmon: item('Laksefilet', route[3], 'g', 400, 65, /^laksefilet(?:er)?$/i),
   whitefish: item('Mørksej- eller rødspættefilet', route[3], 'g', 450, 55, /^(?:fersk )?mørksejfilet(?:er)?$|^(?:danske )?rødspættefilet(?:er)?$/i),
   yogurt: item('Yoghurt naturel', route[4], 'g', 500, 16, /^(?:øko\.? )?yoghurt naturel$/i),
   cheese: item('Revet ost', route[4], 'g', 150, 17, /^revet (?:ost|mozzarella)$/i),
   eggs: item('Æg', route[4], 'stk.', 10, 25, /^(?:øko\.? |økologiske )?(?:skrabeæg|æg)$/i),
+
+  cabbage: item('Spidskål', route[0], 'g', 600, 20, /^(?:øko\.? )?spidskål$/i),
+  apple: item('Æbler', route[0], 'stk.', 4, 22),
+  leek: item('Porrer', route[0], 'stk.', 3, 18),
+  broccoli: item('Broccoli', route[0], 'g', 400, 18, /^(?:øko\.? )?broccoli$/i),
+  spinach: item('Spinat', route[0], 'g', 200, 19, /^(?:øko\.? )?(?:baby)?spinat$/i),
+  pita: item('Pitabrød', route[1], 'stk.', 6, 16),
+  rye: item('Rugbrød', route[1], 'g', 500, 18),
+  noodles: item('Nudler', route[2], 'g', 300, 16),
+  soy: item('Sojasauce', route[2], 'ml', 150, 20),
+  milk: item('Mælk', route[4], 'ml', 1000, 15),
+  cream: item('Madlavningsfløde', route[4], 'ml', 250, 17),
   peas: item('Ærter, frost', route[5], 'g', 450, 15, /^(?:økologiske |øko\.? )?(?:fine |grønne )?ærter$/i),
 };
+
+export const meatKeys = new Set(['chicken', 'mince', 'pork']);
+export const itemName = key => meatKeys.has(key) ? 'Økologisk frilandskød · ' + products[key].name.toLowerCase() : products[key].name;
+
+export function matchesProduct(item, product) {
+  const name = product.name.replace(/^(?:(?:øko\.?|økologisk(?:e)?|frilands?)\s+)+/iu, '');
+  return item.match?.test(name) || item.match?.test(product.name);
+}
 
 const recipe = (id, name, veg, time, ingredients, steps) => ({ id, name, veg, time, ingredients, steps });
 
@@ -78,9 +98,66 @@ export const meals = [
   recipe('pea-pasta', 'Cremet pasta med ærter og citron', true, 25,
     { pasta: 400, peas: 350, yogurt: 200, cheese: 100, lemon: 1, oil: 10, salt: 3 },
     ['Kog pastaen og tilsæt ærterne efter deres anvisning, så de bliver færdige samtidig.', 'Gem lidt kogevand. Rør yoghurt, citron og ost sammen.', 'Tag gryden af varmen. Vend pasta og ærter med saucen, og justér med kogevand og salt.']),
+  recipe('fish-tacos', 'Fisketacos med kålsalat', false, 25,
+    { whitefish: 450, wraps: 6, cabbage: 300, carrot: 150, yogurt: 160, lemon: 1, oil: 15, salt: 3 },
+    ['Skær fiskefileterne i stykker. Steg dem i lidt olie, til fisken er gennemtilberedt.', 'Snit kål, riv gulerødder, og vend det med citron og salt.', 'Varm wraps, og servér med fisk, kålsalat og yoghurt.']),
+  recipe('salmon-orzo', 'Cremet pasta med laks og spinat', false, 30,
+    { salmon: 400, pasta: 400, spinach: 200, cream: 250, lemon: 1, oil: 10, salt: 3 },
+    ['Kog pastaen efter pakken. Skær laksen i store tern.', 'Steg laksen forsigtigt, til den er gennemtilberedt. Hæld fløde og spinat i en anden gryde, og varm saucen igennem.', 'Vend pastaen med saucen, og top med laks og citron.']),
+  recipe('pork-wraps', 'Frikadellewraps med æble og kål', false, 30,
+    { pork: 400, wraps: 6, cabbage: 300, apple: 1, yogurt: 140, oil: 15, salt: 3 },
+    ['Form små frikadeller af grisekød og salt, og steg dem i olie, til de er gennemstegte.', 'Snit kål, skær æblet i tynde både, og rør en enkel dressing af yoghurt og salt.', 'Varm wraps, og fyld dem med frikadeller, kål, æble og dressing.']),
+  recipe('chicken-soup', 'Kyllingesuppe med porrer og pasta', false, 35,
+    { chicken: 450, leek: 2, carrot: 300, pasta: 240, oil: 10, salt: 4 },
+    ['Skær porrer og gulerødder i skiver. Svits i olie, og tilsæt ca. 1 liter vand og salt.', 'Læg kyllingen i suppen, og lad den simre, til kyllingen er gennemtilberedt. Kog pastaen separat.', 'Tag kyllingen op, riv den i stykker, og kom den tilbage i gryden sammen med pastaen.']),
+  recipe('cottage-pie', 'Kartoffelfad med oksekød og grønt', false, 50,
+    { mince: 400, potato: 850, onion: 120, peas: 220, carrot: 250, tomato: 400, milk: 150, oil: 14, salt: 4 },
+    ['Kog kartoflerne møre, og mos dem med mælk og lidt salt.', 'Brun oksekødet med løg og gulerødder. Kom tomat og ærter i, og lad fyldet simre.', 'Fordel fyldet i et fad, dæk med kartoffelmosen og bag ved 210 °C, til toppen er gylden.']),
+  recipe('fish-cakes', 'Hjemmelavede fiskefrikadeller og råkost', false, 35,
+    { whitefish: 450, eggs: 1, flour: 30, potato: 600, carrot: 300, apple: 1, oil: 16, salt: 3 },
+    ['Kog kartoflerne. Hak fisken fint, og rør den sammen med æg, mel og salt.', 'Form små fiskefrikadeller. Steg dem i olie på begge sider, til de er gennemstegte.', 'Riv gulerødder og æble til råkost, og servér med kartofler og fiskefrikadeller.']),
+  recipe('pork-noodles', 'Nem nudelpande med grisekød', false, 25,
+    { pork: 400, noodles: 300, cabbage: 350, carrot: 200, soy: 25, oil: 15 },
+    ['Kog nudlerne efter pakken. Snit kålen, og skær gulerødderne i tynde stave.', 'Brun grisekødet i olie, til det er gennemtilberedt. Tilsæt grønt, og steg videre et par minutter.', 'Vend nudler og soja i, og servér direkte fra panden.']),
+  recipe('chicken-pita', 'Pitabrød med kylling og grøn dressing', false, 30,
+    { chicken: 450, pita: 6, cucumber: 1, spinach: 120, yogurt: 170, lemon: 1, oil: 15, salt: 3 },
+    ['Steg kyllingen gennemstegt i olie og salt, og skær den i skiver.', 'Hak lidt spinat fint, og rør den i yoghurten med citronsaft. Skær resten af grønt til fyld.', 'Lun pitabrødene, og servér med kylling, grønt og dressing.']),
+  recipe('beef-patties', 'Hakkebøffer med ovnkartofler og agurkesalat', false, 40,
+    { mince: 400, potato: 750, cucumber: 1, yogurt: 160, lemon: 1, oil: 20, salt: 4 },
+    ['Skær kartoflerne i både, vend dem med olie og salt, og bag dem ved 210 °C, til de er gyldne.', 'Form kødet til små bøffer, og steg dem, til de er gennemstegte.', 'Skær agurken i tynde skiver, og vend den med yoghurt og citron.']),
+  recipe('salmon-bowl', 'Risbowls med laks og sprøde grøntsager', false, 30,
+    { salmon: 400, rice: 300, cucumber: 1, peas: 200, carrot: 180, soy: 20, oil: 12 },
+    ['Kog ris og ærter efter pakkerne. Skær agurk og gulerod i små stave.', 'Tilbered laksen på panden, til den er gennemtilberedt, og del den i flager.', 'Sæt ris, laks og grøntsager på bordet hver for sig, og smag til med soja.']),
+  recipe('veg-bolognese', 'Spaghetti med mild linsebolognese', true, 35,
+    { pasta: 400, lentil: 200, tomato: 800, carrot: 220, onion: 120, oil: 15, salt: 4 },
+    ['Hak løg og riv gulerødderne. Svits dem i olie.', 'Tilsæt tomat, skyllede linser og lidt vand. Lad det simre, til linserne er møre.', 'Kog pastaen og servér den med linsebolognesen.']),
+  recipe('broccoli-bake', 'Broccolifad med pasta og ost', true, 35,
+    { broccoli: 500, pasta: 350, milk: 430, cheese: 150, flour: 30, oil: 15, salt: 3 },
+    ['Kog pasta og broccolibuketter næsten møre.', 'Pisk mel, mælk og olie sammen i en gryde. Varm op under omrøring, og rør det meste af osten i.', 'Vend med pasta og broccoli i et fad, drys resten af osten over og bag ved 210 °C, til toppen er gylden.']),
+  recipe('pita-falafel', 'Pitabrød med ovnfalafler og yoghurtdip', true, 35,
+    { pita: 6, chickpea: 480, flour: 50, cucumber: 1, carrot: 180, yogurt: 160, oil: 15, paprika: 3, salt: 3 },
+    ['Mos de afdryppede kikærter groft med mel, paprika og salt. Form små, flade falafler.', 'Pensl med olie, og bag ved 210 °C, til de er sprøde på begge sider.', 'Lun brødene, og fyld med falafel, grønt og yoghurt.']),
+  recipe('potato-soup', 'Kartoffel-porresuppe med sprødt rugbrød', true, 35,
+    { potato: 850, leek: 2, cream: 180, rye: 350, oil: 14, salt: 4 },
+    ['Snit porrerne, og steg dem blidt i olie. Tilsæt kartofler i tern, salt og vand, så det dækker.', 'Kog til kartoflerne er møre. Blend suppen, rør fløden i, og varm suppen igennem.', 'Rist rugbrødet, skær det i tern og drys det på ved servering.']),
+  recipe('veg-egg-noodles', 'Stegte ægnudler med ærter og gulerødder', true, 25,
+    { noodles: 300, eggs: 6, peas: 250, carrot: 250, cabbage: 250, soy: 20, oil: 16 },
+    ['Kog nudlerne efter pakken. Skær grøntsagerne tyndt, og steg dem i olie.', 'Skub grøntsagerne til siden, og steg æggene under omrøring, til de har sat sig.', 'Tilsæt nudler, varme ærter og soja, og vend det hele sammen.']),
+  recipe('potato-tacos', 'Kartoffeltacos med bønner og sprød kål', true, 35,
+    { potato: 600, wraps: 6, beans: 240, cabbage: 300, yogurt: 140, oil: 15, paprika: 4, salt: 3 },
+    ['Bag kartoffeltern med olie, paprika og salt ved 210 °C, til de er gyldne og møre.', 'Lun bønnerne, og snit kålen tyndt.', 'Varm wraps, og fyld dem med kartofler, bønner, kål og yoghurt.']),
+  recipe('shakshuka', 'Æg i mild tomatsauce med brød', true, 30,
+    { eggs: 8, tomato: 800, pepper: 2, onion: 120, pita: 4, paprika: 4, oil: 15, salt: 4 },
+    ['Hak løg og peberfrugt, og svits i olie med paprika.', 'Tilsæt tomater og salt, og lad saucen simre, til den tykner. Lav små fordybninger, og slå æggene ud i dem.', 'Læg låg på, og lad æggene sætte sig. Servér med lunt brød.']),
 ];
 
 export const pairs = [
+  { from: 'pork-meatballs', to: 'pork-wraps', key: 'pork', store: 'Gem frikadeller til morgendagens wraps.', use: 'Lun de gemte frikadeller grundigt, og brug dem i wraps.' },
+  { from: 'salmon', to: 'salmon-bowl', key: 'salmon', replaceStep: 1, store: 'Gem laks til morgendagens risbowls.', use: 'Lun den tilberedte laks grundigt, og del den i flager.' },
+  { from: 'whitefish', to: 'fish-tacos', key: 'whitefish', store: 'Gem hvid fisk til morgendagens tacos.', use: 'Lun den tilberedte fisk grundigt, og del den i stykker.' },
+  { from: 'beef-patties', to: 'potato-tacos', key: 'potato', store: 'Gem ovnkartofler til morgendagens tacos.', use: 'Lun de gemte ovnkartofler grundigt med paprika.' },
+  { from: 'chicken-soup', to: 'chicken-pita', key: 'chicken', store: 'Gem tilberedt kylling til morgendagens pitabrød.', use: 'Lun den gemte kylling grundigt, og træk den i mindre stykker.' },
+
   { from: 'chicken-tray', to: 'chicken-wrap', key: 'chicken', store: 'Gem kylling til morgendagens wraps.', use: 'Lun den tilberedte kylling grundigt, og brug den i wraps.' },
   { from: 'beef-pasta', to: 'beef-tacos', key: 'mince', store: 'Gem en portion brunet oksekød til morgendagens tacos, før du tilsætter tomaterne.', use: 'Lun det gemte oksekød grundigt med paprika, og brug det i tacos.' },
   { from: 'chicken-tray', to: 'frittata', key: 'potato', store: 'Gem bagte kartofler til morgendagens frittata.', use: 'Brug de bagte kartofler i æggemassen. Start med at piske æggene.' },
@@ -101,51 +178,66 @@ export function monday(date) {
 export function choosePrice(key, amount, date, catalog) {
   const item = products[key];
   const baseCount = Math.ceil(amount / item.pack);
-  const base = { name: item.name, total: baseCount * item.price, count: baseCount, pack: item.pack, estimate: true };
+  const base = { name: itemName(key), total: baseCount * item.price, count: baseCount, pack: item.pack, estimate: true };
   const measure = { g: 'grams', ml: 'milliliters', 'stk.': 'pieces' }[item.unit];
   const matches = [];
   for (const product of catalog) {
-    if (!item.match?.test(product.name) || !product[measure]) continue;
+    if (!matchesProduct(item, product) || !product[measure]) continue;
+    if (meatKeys.has(key) && !(product.organic === true && product.freeRange === true)) continue;
     const count = Math.ceil(amount / product[measure]);
     for (const price of product.prices.filter(p => p.from <= date && p.through >= date)) {
       const offerCount = Math.min(count, price.limit ?? count);
       const extraCount = count - offerCount;
       if (extraCount && !Number.isFinite(price.extra)) continue;
       matches.push({ name: product.name, total: offerCount * price.amount + extraCount * (price.extra ?? 0),
-        count, pack: product[measure], price: price.amount, estimate: false, advertised: price.advertised, extraCount, extra: price.extra });
+        count, pack: product[measure], price: price.amount, estimate: false, advertised: price.advertised, extraCount, extra: price.extra, organic: product.organic === true, freeRange: product.freeRange === true });
     }
   }
-  return matches.sort((a, b) => a.total - b.total || Number(b.advertised) - Number(a.advertised))[0] ?? base;
+  const priority = quote => quote.advertised ? Number(quote.organic) + Number(quote.freeRange) : 0;
+  return matches.sort((a, b) => priority(b) - priority(a) || a.total - b.total || Number(b.advertised) - Number(a.advertised))[0] ?? base;
 }
 
 export function generate(date, pantry, catalog, previous = []) {
+  const excluded = new Set(previous);
+  const candidates = meals.filter(meal => !excluded.has(meal.id));
   const patterns = [[0, 2], [1, 3], [2, 4]];
   const options = [];
   const score = meal => Object.entries(meal.ingredients).reduce((sum, [key, amount]) => {
-    return sum + (!pantry.includes(key) && choosePrice(key, amount, date, catalog).advertised ? 1 : 0);
-  }, previous.includes(meal.id) ? -1.4 : 0);
+    if (pantry.includes(key)) return sum;
+    const quote = choosePrice(key, amount, date, catalog);
+    return sum + (quote.advertised ? 1 + Number(quote.organic) + Number(quote.freeRange) : 0);
+  }, 0);
+  const scored = candidates.map(meal => ({ ...meal, score: score(meal) + Math.random() * 0.9 }))
+    .sort((a, b) => b.score - a.score);
+  const eligible = pairs.filter(pair => [pair.from, pair.to].every(id => candidates.some(meal => meal.id === id)));
+
   for (const pattern of patterns) {
-    for (const pair of pairs) {
-      const from = meals.find(meal => meal.id === pair.from);
-      const to = meals.find(meal => meal.id === pair.to);
-      for (let index = 0; index < 4; index++) {
-        if (from.veg !== pattern.includes(index) || to.veg !== pattern.includes(index + 1)) continue;
-        const selected = [from.id, to.id];
-        const ids = days.map((_, slot) => {
-          if (slot === index) return from.id;
-          if (slot === index + 1) return to.id;
-          const meal = meals.filter(candidate => candidate.veg === pattern.includes(slot) && !selected.includes(candidate.id))
-            .map(candidate => ({ candidate, score: score(candidate) + Math.random() * 0.6 }))
-            .sort((a, b) => b.score - a.score)[0].candidate;
-          selected.push(meal.id);
-          return meal.id;
+    for (const pair of [null, ...eligible]) {
+      const shifts = pair ? [0, 1, 2, 3] : [-1];
+      for (const slot of shifts) {
+        const first = pair && scored.find(meal => meal.id === pair.from);
+        const second = pair && scored.find(meal => meal.id === pair.to);
+        if (pair && (first.veg !== pattern.includes(slot) || second.veg !== pattern.includes(slot + 1))) continue;
+
+        const used = new Set(pair ? [pair.from, pair.to] : []);
+        const selected = days.map((_, index) => {
+          if (pair && index === slot) return first;
+          if (pair && index === slot + 1) return second;
+          const next = scored.find(meal => meal.veg === pattern.includes(index) && !used.has(meal.id));
+          if (next) used.add(next.id);
+          return next;
         });
-        options.push({ ids, links: [{ ...pair, slot: index }], score: ids.reduce((sum, id) => sum + score(meals.find(meal => meal.id === id)), Math.random() * 0.7) });
+        if (selected.some(meal => !meal)) continue;
+
+        const links = pair ? [{ ...pair, slot }] : [];
+        const total = selected.reduce((sum, meal) => sum + meal.score, pair ? 2 : 0);
+        options.push({ ids: selected.map(meal => meal.id), links, score: total });
       }
     }
   }
-  const { ids, links } = options.sort((a, b) => b.score - a.score)[0];
-  return { id: crypto.randomUUID(), date, pantry, ids, links };
+  const plan = options.sort((a, b) => b.score - a.score)[0];
+  if (!plan) throw new RangeError('Der er for få forskellige opskrifter til en ny uge.');
+  return { id: crypto.randomUUID(), date, pantry, ids: plan.ids, links: plan.links, generatedIds: plan.ids };
 }
 
 export function planTotals(plan, catalog) {
