@@ -189,7 +189,7 @@ export function choosePrice(key, amount, date, catalog) {
       const offerCount = Math.min(count, price.limit ?? count);
       const extraCount = count - offerCount;
       if (extraCount && !Number.isFinite(price.extra)) continue;
-      matches.push({ name: product.name, total: offerCount * price.amount + extraCount * (price.extra ?? 0),
+      matches.push({ productId: product.id, from: price.from, through: price.through, name: product.name, total: offerCount * price.amount + extraCount * (price.extra ?? 0),
         count, pack: product[measure], price: price.amount, estimate: false, advertised: price.advertised, extraCount, extra: price.extra, organic: product.organic === true, freeRange: product.freeRange === true });
     }
   }

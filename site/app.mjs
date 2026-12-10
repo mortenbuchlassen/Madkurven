@@ -1,5 +1,7 @@
-import { route, days, products, meals, pairs, staples, dateKey, monday, generate, planTotals, formatAmount, itemName, matchesProduct } from './meals.mjs';
-import { units, suggest, categoryFor, amountDefault } from './groceries.mjs';
+import { route, days, products, meals, pairs, staples, dateKey, monday, generate, planTotals, formatAmount, itemName, matchesProduct } from './meals.mjs?v=2';
+import { units, suggest, categoryFor, amountDefault } from './groceries.mjs?v=2';
+import { ingredientsFor, ingredientId, ingredientRow, mealById, newOffers, packageGroups, planChanges,
+  quotedPlan, samePlanContent } from './planning.mjs';
 
 const $ = selector => document.querySelector(selector);
 const syncUrl = (window.MADKURVEN_SYNC_URL || '').replace(/\/$/, '');
@@ -13,6 +15,7 @@ let writes = Promise.resolve();
 let pending = 0;
 let catalog = [];
 let catalogLoaded = false;
+let catalogCheckedAt = 0;
 let activePlan = state.plans[0]?.id;
 let tab = 'list';
 let toastTimer;
@@ -21,7 +24,7 @@ const ingredientSelection = new Map();
 const today = dateKey(new Date());
 const weekdays = new Intl.DateTimeFormat('da', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 const currency = new Intl.NumberFormat('da', { style: 'currency', currency: 'DKK', maximumFractionDigits: 2 });
-const mealById = Object.fromEntries(meals.map(meal => [meal.id, meal]));
+
 
 function readLocal() {
   try {
@@ -108,6 +111,7 @@ function show(next, focus = true) {
   }
   render();
   if (focus) $('main > section:not([hidden]) h1').focus();
+  if (next === 'plans') loadCatalog();
 }
 
 function categories(selected = 'Øvrigt') {
@@ -120,6 +124,8 @@ function renderList() {
   const remaining = state.items.filter(item => !item.bought).length;
   $('#list-summary').textContent = remaining + (remaining === 1 ? ' vare tilbage · ' : ' varer tilbage · ') + (token ? 'Fælles seddel' : 'På denne enhed');
   $('#clear').disabled = remaining === state.items.length;
+  renderQuickItems();
+  const packages = packageGroups(state.items, state.plans, today);
   const groups = state.route.map(category => {
     const items = state.items.filter(item => (state.route.includes(item.section) ? item.section : 'Øvrigt') === category);
     if (!items.length) return '';
@@ -128,7 +134,8 @@ function renderList() {
       (item.bought ? ' checked' : '') + '><span><strong>' + escape(item.name) + '</strong>' +
       (item.meal ? '<small>' + escape(item.meal) + '</small>' : '') + '</span></label>' +
       '<span class="grocery-amount">' + escape(item.amount) + '</span><button type="button" class="quiet" data-edit="' +
-      escape(item.id) + '" aria-label="Redigér ' + escape(item.name) + '">⋯</button></li>').join('') + '</ul></div>';
+      escape(item.id) + '" aria-label="Redigér ' + escape(item.name) + '">⋯</button>' +
+      packageLabel(packages.get(item.id)) + '</li>').join('') + '</ul></div>';
   }).join('');
   $('#grocery-items').innerHTML = groups || '<p class="empty">Tilføj en vare ovenfor, eller vælg ingredienser fra en madplan.</p>';
 }
@@ -154,23 +161,54 @@ function renderRoute() {
     ':1" aria-label="Flyt ' + escape(category) + ' ned"' + (index === state.route.length - 1 ? ' disabled' : '') + '>↓</button></li>').join('');
 }
 
-function ingredientsFor(plan, slot) {
-  const amounts = { ...mealById[plan.ids[slot]].ingredients };
-  for (const link of plan.links) {
-    if (link.slot === slot) amounts[link.key] += mealById[link.to].ingredients[link.key];
-    if (link.slot + 1 === slot) delete amounts[link.key];
-  }
-  return amounts;
+function packageLabel(group) {
+  if (!group) return '';
+  const count = group.count + (group.count === 1 ? ' pakke à ' : ' pakker à ');
+  const portions = group.entries > 1 ? ' · ' + formatAmount(group.key, group.amount) + ' i alt til ' + group.entries + ' linjer' : '';
+  return '<small class="package-summary">Køb ' + escape(count + formatAmount(group.key, group.size) + portions) +
+    (group.product ? ' · ' + escape(group.product) : '') + '</small>';
 }
 
-function ingredientId(plan, slot, key) {
-  return [plan.id, slot, plan.ids[slot], key].join(':');
+function favorites(current) {
+  const values = current.recentItems || current.items.filter(row => !row.meal).map((row, index) => ({
+    name: row.name, section: row.section, amount: row.amount || '', count: 1, lastUsed: index,
+  }));
+  const counts = new Map();
+  for (const value of values) {
+    const key = value.name.toLocaleLowerCase('da-DK');
+    const previous = counts.get(key);
+    counts.set(key, { ...value, count: value.count + (previous?.count || 0) });
+  }
+  return [...counts.values()].sort((a, b) => b.count - a.count || b.lastUsed - a.lastUsed);
+}
+
+function renderQuickItems() {
+  const section = $('#quick-items');
+  const recent = favorites(state).slice(0, 6);
+  section.hidden = !recent.length;
+  section.innerHTML = recent.length ? '<h2>Tilføj igen</h2><div class="actions">' + recent.map((value, index) =>
+    '<button type="button" class="secondary" data-quick-item="' + index + '">' + escape(value.name) +
+    (value.amount ? ' · ' + escape(value.amount) : '') + '</button>').join('') + '</div>' : '';
+}
+
+function addManualItem(name, section, amount) {
+  const item = { id: crypto.randomUUID(), name, section, amount, bought: false };
+  const lastUsed = Date.now();
+  return commit(current => {
+    const recent = favorites(current);
+    const key = name.toLocaleLowerCase('da-DK');
+    const sameName = value => value.name.toLocaleLowerCase('da-DK') === key;
+    const previous = recent.find(sameName);
+    recent.unshift({ name, section, amount, lastUsed, count: (previous?.count || 0) + 1 });
+    return { ...current, items: [...current.items, item], recentItems: recent.filter((value, index) => index === 0 || !sameName(value)).slice(0, 40) };
+  });
 }
 
 function renderMeal(plan, meal, slot, totals) {
   const reserves = plan.links.find(link => link.slot === slot);
   const reuses = plan.links.find(link => link.slot + 1 === slot);
   const ingredients = Object.entries(ingredientsFor(plan, slot));
+  const savedAmount = reserves && formatAmount(reserves.key, mealById[reserves.to].ingredients[reserves.key]);
   const html = ingredients.map(([key, amount]) => {
     const price = totals[key];
     const labels = [];
@@ -199,12 +237,15 @@ function renderMeal(plan, meal, slot, totals) {
     '><summary><span class="meal-day">' + days[slot] + '</span><strong>' + escape(meal.name) + '</strong>' +
     (meal.veg ? '<span class="tag">Vegetarisk</span>' : '') + (reuses ? '<span class="tag">Bruger rester</span>' : '') +
     '<span class="note">' + meal.time + ' min.</span></summary><div class="meal-body">' +
-    (reserves ? '<p class="recipe-note">' + escape(reserves.store) + '</p>' : '') +
-    (reuses ? '<p class="recipe-note">' + escape(reuses.use) + '</p>' : '') +
+    (reserves ? '<p class="recipe-note">' + escape(reserves.store) + ' Sæt ' + escape(savedAmount) + ' af til i morgen.</p>' : '') +
+    (reuses ? '<p class="recipe-note">' + escape(reuses.use) + ' Brug ' + escape(formatAmount(reuses.key, meal.ingredients[reuses.key])) +
+      ' fra ' + escape(days[reuses.slot].toLowerCase()) + '.</p>' : '') +
     '<h3>Ingredienser</h3><ul class="ingredients">' + html + '</ul><h3>Sådan gør du</h3><ol>' +
     steps.map(step => '<li>' + escape(step) + '</li>').join('') + '</ol><div class="actions">' +
     '<button class="primary" type="button" data-add-meal="' + slot + '">Tilføj valgte varer</button>' +
-    '<button class="secondary" type="button" data-replace="' + slot + '">Skift ret</button></div></div></details>';
+    '<button class="secondary" type="button" data-replace="' + slot + '">Skift ret</button>' +
+    (reserves || reuses ? '<button class="quiet" type="button" data-unlink="' + (reserves || reuses).slot + '">Planlæg uden rester</button>' : '') +
+    '</div></div></details>';
 }
 
 function renderPlan() {
@@ -213,12 +254,11 @@ function renderPlan() {
     $('#plan-result').innerHTML = '<div class="empty" style="margin-top: 20px">Vælg en uge og de basisvarer, I har hjemme.</div>';
     return;
   }
-  const hasCatalog = catalog.some(item => item.prices.some(price => price.advertised && price.from <= plan.date && price.through >= plan.date));
-  const available = hasCatalog ? catalog : (plan.offerSnapshot || []);
-  const totals = planTotals(plan, available);
+  const totals = quotedPlan(plan);
+  const suggested = newOffers(plan, catalog, today);
   const quotes = Object.values(totals);
   const total = quotes.reduce((sum, price) => sum + price.total, 0);
-  const hasOffers = available.some(item => item.prices.some(price => price.advertised && price.from <= plan.date && price.through >= plan.date));
+  const hasOffers = quotes.some(quote => quote.advertised);
   const estimated = quotes.filter(price => price.estimate).length;
   const lines = Object.entries(totals).map(([key, quote]) => '<li>' + escape(quote.estimate ? itemName(key) : quote.name) + ' · ' +
     quote.count + ' × ' + escape(formatAmount(key, quote.pack)) + ' · ' + currency.format(quote.total) +
@@ -228,6 +268,9 @@ function renderPlan() {
     catalogLoaded ? 'REMA-varer uden registrerede tilbud for ugen' : 'Tilbud er ikke indlæst') +
     '</p></div><div class="week-total"><strong>' + (estimated ? 'Ca. ' : '') + currency.format(total) +
     '</strong><p class="note">Hele pakker' + (estimated ? ' · ' + estimated + ' varer med prisskøn' : '') + '</p></div></div>' +
+    (suggested.length ? '<div class="offer-panel"><p>' + suggested.length +
+      (suggested.length === 1 ? ' nyt tilbud matcher din madplan.' : ' nye tilbud matcher din madplan.') +
+      '</p><button class="secondary" type="button" data-review-offers>Se nye tilbud</button></div>' : '') +
     '<details><summary>Se prisoverslag pr. vare</summary><ul>' + lines + '</ul></details>' +
     plan.ids.map((id, slot) => renderMeal(plan, mealById[id], slot, totals)).join('') + '</article>';
 }
@@ -263,7 +306,7 @@ function itemEditor(id) {
     data.name = data.name.trim();
     if (!data.name) return;
     dismissModal();
-    commit(current => ({ ...current, items: current.items.map(row => row.id === id ? { ...row, ...data } : row) }));
+    commit(current => ({ ...current, items: current.items.map(row => row.id === id ? { ...row, ...data, ...(row.meal ? { customized: true } : {}) } : row) }));
   });
   $('[data-delete-item]').addEventListener('click', () => {
     dismissModal();
@@ -302,13 +345,109 @@ function updateMeal(slot, mode) {
     next.ids[slot] = replacement.id;
     if (pair) next.links = next.links.filter(link => link.slot !== pair.slot);
   }
-  dismissModal();
-  commit(current => ({ ...current, plans: current.plans.map(value => value.id === plan.id ? next : value) })).then(saved => {
-    if (saved && state.items.some(item => item.id.startsWith(plan.id + ':'))) {
-      toast('Planen er opdateret. Varer, I allerede har føjet til sedlen, kan redigeres dér.');
+  reviewPlanChange(plan, next);
+}
+
+function reviewPlanChange(before, after) {
+  const change = planChanges(before, after, state.items);
+  const changes = before.ids.flatMap((id, slot) => id === after.ids[slot] ? [] :
+    ['<li><strong>' + days[slot] + '</strong> · ' + escape(mealById[id].name) + ' bliver til ' +
+      escape(mealById[after.ids[slot]].name) + '</li>']);
+  const listPreview = (rows, action, checked) => '<div class="change-list">' + rows.map((row, index) =>
+    '<label><input type="checkbox" name="' + action + '" value="' + index + '"' + (checked ? ' checked' : '') +
+    '><span>' + escape(row.name) + ' · ' + escape(row.amount) + '<small>' + escape(row.meal) + '</small></span></label>').join('') + '</div>';
+  const linkedItems = change.removals.length > 0 || change.retained.length > 0;
+  modal(changes.length ? 'Godkend retsskift' : 'Planlæg uden rester',
+    (changes.length ? '<ul>' + changes.join('') + '</ul>' :
+      '<p>Mængderne fordeles på de to retter, så de kan tilberedes hver for sig.</p>') +
+    '<form id="plan-change"><p>Vælg, hvad der skal opdateres på indkøbssedlen.</p>' +
+    (change.removals.length ? '<h3>Fjern fra sedlen</h3>' + listPreview(change.removals, 'remove', true) : '') +
+    (change.additions.length ? '<h3>Tilføj til sedlen</h3>' + listPreview(change.additions, 'add', linkedItems) : '') +
+    (change.retained.length ? '<p class="note">Varer, der er købt eller redigeret manuelt, bliver på sedlen.</p>' : '') +
+    '<div class="actions"><button type="submit" class="primary">Gem ændringer</button>' +
+    (change.removals.length || change.additions.length ? '<button type="button" class="secondary" id="save-plan-only">Gem kun madplanen</button>' : '') +
+    '<button type="button" class="quiet" data-close>Annullér</button></div></form>');
+
+  const save = async includeList => {
+    const form = $('#plan-change');
+    const data = new FormData(form);
+    const remove = includeList ? data.getAll('remove').map(index => change.removals[Number(index)]) : [];
+    const add = includeList ? data.getAll('add').map(index => change.additions[Number(index)]) : [];
+    let conflict = false;
+    for (const button of form.querySelectorAll('button')) button.disabled = true;
+    const saved = await commit(current => {
+      const currentPlan = current.plans.find(plan => plan.id === before.id);
+      const currentChanges = currentPlan && planChanges(currentPlan, after, current.items);
+      const canRemove = remove.every(row => currentChanges?.removals.some(value =>
+        row.id === value.id && row.name === value.name && row.amount === value.amount && row.section === value.section));
+      const canAdd = add.every(row => currentChanges?.additions.some(value => row.id === value.id && row.quantity === value.quantity));
+      conflict = !samePlanContent(currentPlan, before) || !canRemove || !canAdd;
+      if (conflict) return current;
+      const removed = new Set(remove.map(row => row.id));
+      const kept = current.items.filter(row => !removed.has(row.id));
+      return {
+        ...current,
+        items: [...kept, ...add.filter(row => !kept.some(value => value.id === row.id))],
+        plans: current.plans.map(value => value.id === before.id ? { ...value, ids: after.ids, links: after.links } : value),
+      };
+    });
+    if (saved) {
+      dismissModal();
+      toast(conflict ? 'Madplanen eller sedlen er ændret. Åbn ændringen igen.' :
+        includeList && (remove.length || add.length) ? 'Madplanen og indkøbssedlen er opdateret.' : 'Madplanen er opdateret.', conflict);
+    } else {
+      for (const button of form.querySelectorAll('button')) button.disabled = false;
+    }
+  };
+
+  $('#plan-change').addEventListener('submit', event => { event.preventDefault(); save(true); });
+  $('#save-plan-only')?.addEventListener('click', () => save(false));
+}
+
+function unlinkLeftovers(slot) {
+  const plan = state.plans.find(value => value.id === activePlan);
+  if (!plan) return;
+  reviewPlanChange(plan, { ...plan, links: plan.links.filter(link => link.slot !== slot) });
+}
+
+function reviewOffers() {
+  const plan = state.plans.find(value => value.id === activePlan);
+  if (!plan) return;
+  const offers = newOffers(plan, catalog, today);
+  if (!offers.length) return;
+  modal('Nye tilbud til madplanen',
+    '<form id="offer-selection"><p>Vælg de tilbud, I vil bruge til de retter, der allerede er i planen.</p><div class="change-list">' +
+    offers.map(({ key, quote }) => '<label><input type="checkbox" name="offer" value="' + escape(key) +
+      '><span><strong>' + escape(itemName(key)) + '</strong><small>' + escape(quote.name) + ' · ' +
+      escape(formatAmount(key, quote.pack)) + ' · ' + currency.format(quote.price) + ' pr. pakke' +
+      (quote.organic ? ' · Økologisk' : '') + (quote.freeRange ? ' · Friland' : '') + '</small></span></label>').join('') + '</div>' +
+    '<div class="actions"><button type="submit" class="primary">Brug valgte tilbud</button>' +
+    '<button type="button" class="quiet" data-close>Luk</button></div></form>');
+
+  $('#offer-selection').addEventListener('submit', async event => {
+    event.preventDefault();
+    const keys = new Set(new FormData(event.target).getAll('offer'));
+    if (!keys.size) return;
+    let applied = false;
+    const saved = await commit(current => {
+      const currentPlan = current.plans.find(value => value.id === plan.id);
+      const available = currentPlan ? newOffers(currentPlan, catalog, today) : [];
+      const selected = available.filter(({ key, quote }) => keys.has(key) &&
+        offers.some(value => value.key === key && value.quote.productId === quote.productId &&
+          value.quote.price === quote.price && value.quote.pack === quote.pack));
+      applied = selected.length === keys.size;
+      if (!applied) return current;
+      const choices = Object.fromEntries(selected.map(({ key, product }) => [key, product]));
+      return { ...current, plans: current.plans.map(value => value.id === plan.id ?
+        { ...value, appliedOffers: { ...value.appliedOffers, ...choices } } : value) };
+    });
+    if (saved) {
+      dismissModal();
+      toast(applied ? 'De valgte tilbud er tilføjet til madplanens varekøb.' : 'Tilbuddene er ændret. Åbn tilbudslisten igen.', !applied);
     }
   });
 }
+
 
 function replaceMeal(slot) {
   const plan = state.plans.find(value => value.id === activePlan);
@@ -326,10 +465,7 @@ function addIngredients(slot, details) {
   const plan = state.plans.find(value => value.id === activePlan);
   if (!plan) return;
   const amounts = ingredientsFor(plan, slot);
-  const added = keys.map(key => ({
-    id: ingredientId(plan, slot, key), name: itemName(key), amount: formatAmount(key, amounts[key]),
-    section: products[key].section, meal: mealById[plan.ids[slot]].name, bought: false,
-  }));
+  const added = keys.map(key => ingredientRow(plan, slot, key, amounts[key]));
   keys.forEach(key => ingredientSelection.delete(ingredientId(plan, slot, key)));
   commit(current => ({ ...current, items: [...current.items, ...added.filter(item => !current.items.some(row => row.id === item.id))] }))
     .then(saved => { if (saved) toast('De valgte varer er på indkøbssedlen.'); });
@@ -408,7 +544,7 @@ function updateItemDefaults(product) {
   sectionField.value = product?.section || 'Øvrigt';
   if (!quantityTouched && product?.unit) {
     unitField.value = product.unit;
-    amountField.value = amountDefault(product.unit);
+    amountField.value = '';
   }
 }
 
@@ -422,12 +558,12 @@ function selectSuggestion(index) {
 
 nameField.addEventListener('input', () => {
   focusedSuggestion = -1;
-  suggestions = suggest(nameField.value, state.items);
+  suggestions = suggest(nameField.value, [...state.items, ...(state.recentItems || [])]);
   updateItemDefaults(categoryFor(nameField.value, suggestions));
   renderSuggestions();
 });
 nameField.addEventListener('focus', () => {
-  suggestions = suggest(nameField.value, state.items);
+  suggestions = suggest(nameField.value, [...state.items, ...(state.recentItems || [])]);
   renderSuggestions();
 });
 nameField.addEventListener('blur', closeSuggestions);
@@ -456,7 +592,7 @@ suggestionsList.addEventListener('click', event => {
 amountField.addEventListener('input', () => { quantityTouched = true; });
 unitField.addEventListener('change', () => {
   quantityTouched = true;
-  amountField.value = amountDefault(unitField.value);
+  if (amountField.value) amountField.value = amountDefault(unitField.value);
 });
 $('.quantity').addEventListener('click', event => {
   const step = event.target.closest('[data-step]');
@@ -465,7 +601,8 @@ $('.quantity').addEventListener('click', event => {
   const increment = units[unitField.value];
   const current = Number(amountField.value) || 0;
   const next = current + increment * Number(step.dataset.step);
-  amountField.value = Number(Math.min(9999, Math.max(Math.min(increment, current || increment), next)).toFixed(2));
+  if (!current && next < 0) return;
+  amountField.value = next > 0 ? Number(Math.min(9999, next).toFixed(2)) : '';
 });
 
 $('#add-item').addEventListener('submit', event => {
@@ -473,11 +610,10 @@ $('#add-item').addEventListener('submit', event => {
   const data = Object.fromEntries(new FormData(event.target));
   const name = data.name.trim();
   if (!name) return;
-  const quantity = new Intl.NumberFormat('da', { maximumFractionDigits: 2 }).format(Number(data.quantity));
+  const quantity = data.quantity ? new Intl.NumberFormat('da', { maximumFractionDigits: 2 }).format(Number(data.quantity)) : '';
   const singular = { poser: 'pose', dåser: 'dåse', flasker: 'flaske' };
   const unit = Number(data.quantity) === 1 ? singular[data.unit] || data.unit : data.unit;
-  const item = { id: crypto.randomUUID(), name, section: data.section, amount: quantity + ' ' + unit, bought: false };
-  commit(current => ({ ...current, items: [...current.items, item] })).then(saved => {
+  addManualItem(name, data.section, quantity ? quantity + ' ' + unit : '').then(saved => {
     if (saved) {
       event.target.reset();
       sectionField.value = 'Øvrigt';
@@ -554,6 +690,12 @@ document.addEventListener('click', event => {
   }
   if (data.addMeal !== undefined) addIngredients(Number(data.addMeal), button.closest('details'));
   if (data.replace !== undefined) replaceMeal(Number(data.replace));
+  if (data.unlink !== undefined) unlinkLeftovers(Number(data.unlink));
+  if (data.reviewOffers !== undefined) reviewOffers();
+  if (data.quickItem !== undefined) {
+    const item = favorites(state)[Number(data.quickItem)];
+    if (item) addManualItem(item.name, item.section, item.amount);
+  }
   if (data.route) {
     const [index, direction] = data.route.split(':').map(Number);
     const category = state.route[index];
@@ -573,15 +715,24 @@ $('#plan-date').value = today;
 $('#pantry').innerHTML = staples.map(key => '<label><input type="checkbox" name="pantry" value="' + key + '"> ' +
   escape(itemName(key)) + '</label>').join('');
 
-async function start() {
+function loadCatalog() {
+  if (Date.now() - catalogCheckedAt < 5 * 60 * 1000) return;
+  catalogCheckedAt = Date.now();
   fetch('./offers.json', { cache: 'no-cache', signal: AbortSignal.timeout(6000) }).then(response => {
     if (!response.ok) throw new Error('Tilbud kunne ikke hentes.');
     return response.json();
   }).then(data => {
     catalog = data.products;
     catalogLoaded = true;
-    if (tab === 'plans' && ingredientSelection.size === 0) render();
-  }).catch(() => {});
+    if (tab === 'plans') render();
+  }).catch(() => { catalogCheckedAt = 0; });
+}
+
+async function start() {
+  loadCatalog();
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && tab === 'plans') loadCatalog();
+  });
   if (syncUrl) {
     const fromLink = location.hash.slice(1);
     const existing = fromLink || localStorage.getItem(localKey + ':token');

@@ -1,4 +1,4 @@
-import { products, route } from './meals.mjs';
+import { products, route } from './meals.mjs?v=2';
 
 export const units = {
   'stk.': 1, 'pk.': 1, poser: 1, dåser: 1, flasker: 1,

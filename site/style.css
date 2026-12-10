@@ -144,3 +144,17 @@ dialog p { margin: 8px 0 15px; }
   .week, .card { padding: 14px; }
   .meal-day { width: auto; }
 }
+
+.quick-items { margin: 0 0 18px; }
+.quick-items h2 { font-size: .95rem; margin-bottom: 6px; }
+.quick-items .actions { margin-top: 0; }
+.quick-items button { border-radius: 22px; background: var(--paper); }
+.grocery-group li { flex-wrap: wrap; }
+.grocery-group .package-summary { padding-left: 35px; margin: -4px 0 5px; width: 100%; color: var(--ink); }
+.change-list { display: grid; gap: 5px; margin: 8px 0 15px; }
+.change-list label { display: flex; align-items: flex-start; gap: 9px; min-height: 34px; }
+.change-list label span { min-width: 0; }
+.change-list small { display: block; overflow-wrap: anywhere; }
+.change-list input { margin-top: 3px; }
+.offer-panel { background: var(--green-light); padding: 10px 12px; border-radius: 8px; margin: 12px 0; }
+.offer-panel button { margin-top: 7px; }

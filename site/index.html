@@ -9,9 +9,9 @@
   <meta name="description" content="Fælles indkøbsseddel og madplan til fem hverdage.">
   <title>Madkurven</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=2">
   <script src="config.js"></script>
-  <script type="module" src="app.mjs"></script>
+  <script type="module" src="app.mjs?v=2"></script>
 </head>
 <body>
   <header class="top">
@@ -41,8 +41,8 @@
           </div>
           <div class="quantity" role="group" aria-label="Mængde">
             <button type="button" class="step" data-step="-1" aria-label="Mindsk mængde">−</button>
-            <label class="sr" for="item-amount">Mængde</label>
-            <input id="item-amount" name="quantity" type="number" inputmode="decimal" min="0.01" max="9999" step="any" value="1" required>
+            <label class="sr" for="item-amount">Mængde (valgfri)</label>
+            <input id="item-amount" name="quantity" type="number" inputmode="decimal" min="0.01" max="9999" step="any" placeholder="—">
             <button type="button" class="step" data-step="1" aria-label="Øg mængde">+</button>
             <label class="sr" for="item-unit">Enhed</label>
             <select id="item-unit" name="unit"></select>
@@ -51,6 +51,7 @@
           <select id="item-section" name="section"></select>
           <button type="submit" class="primary">Tilføj vare</button>
         </form>
+        <div id="quick-items" class="quick-items" hidden></div>
         <div id="grocery-items"></div>
         <div class="actions"><button type="button" id="clear" class="secondary">Ryd afkrydsede</button></div>
       </section>
