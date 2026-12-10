@@ -10,7 +10,9 @@ Madplanen bruger enkel opskriftslogik med fem hverdage, to vegetariske dage og r
 
 ## Delt liste
 
-GitHub Pages serverer brugerfladen. En Cloudflare Worker med D1 gemmer husstandens liste, butiksrækkefølge og madplaner. Indtil den er forbundet, fungerer brugerfladen på den enkelte enhed.
+GitHub Pages serverer brugerfladen. En Sites-hostet Cloudflare Worker med D1 gemmer husstandens liste, butiksrækkefølge og madplaner. Den aktive adresse er sat i `site/config.js`. Åbn appen og vælg **Del indkøbsseddel** for at oprette husstandslinket.
+
+### Alternativ drift på egen Cloudflare-konto
 
 1. Opret databasen med `npx wrangler d1 create madkurven` i mappen `backend`. Indsæt dens ID i `backend/wrangler.toml`.
 2. Indlæs tabellen fra `backend` med `npx wrangler d1 execute madkurven --remote --file=schema.sql`.
